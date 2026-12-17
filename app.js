@@ -12,17 +12,20 @@
     programsData: defaultProgramsData = [],
     coursesData: defaultCoursesData = [],
     galleryData: defaultGalleryData = [],
-    departmentInfo: defaultDeptInfo = {}
+    departmentInfo: defaultDeptInfo = {},
+    cloudSync: defaultCloudSync = {}
   } = DEFAULT_DATA;
 
   // ==========================================================================
-  // Persistent Storage Keys (localStorage)
+  // Persistent Storage Keys (localStorage) + Cloud/GitHub Sync
   // ==========================================================================
   const STATE_STORAGE_KEY = "portal_jkt_state_v1";
   const STAFF_STORAGE_KEY = "portal_jkt_staff_v1";
   const CMS_STORAGE_KEY = "portal_jkt_cms_v1";
   const ADMIN_AUTH_KEY = "portal_jkt_admin_cred_v1";
   const ADMIN_SESSION_KEY = "portal_jkt_admin_session_v1";
+  const SYNC_CONFIG_KEY = "portal_jkt_sync_cfg_v1";
+  const LAST_SYNC_KEY = "portal_jkt_last_updated_v1";
 
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -96,6 +99,198 @@
   try {
     isAdmin = localStorage.getItem(ADMIN_SESSION_KEY) === "1";
   } catch (_) {}
+
+  let syncConfig = {
+    supabaseUrl: "",
+    supabaseAnonKey: "",
+    supabaseTable: "portal_store",
+    supabaseRowId: "jkt_hbaling",
+    githubDbUrl: "data/portal-db.json",
+    githubRepo: "",
+    githubBranch: "main",
+    githubDbPath: "data/portal-db.json",
+    githubToken: "",
+    ...defaultCloudSync,
+    ...loadJson(SYNC_CONFIG_KEY, {})
+  };
+
+  let syncModeLabel = syncConfig.supabaseUrl && syncConfig.supabaseAnonKey
+    ? "Awan Supabase (Masa Nyata)"
+    : window.location.protocol !== "file:"
+      ? "GitHub JSON + Pelayar Setempat"
+      : "Pelayar Setempat";
+
+  function updateSyncBadgeUI() {
+    const badge = document.getElementById("adminSyncBadge");
+    if (badge) badge.textContent = `Storan: ${syncModeLabel}`;
+  }
+
+  function hasSupabaseConfig() {
+    return Boolean(syncConfig.supabaseUrl && syncConfig.supabaseAnonKey);
+  }
+
+  function buildSnapshotPayload() {
+    return {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      staffDirectory,
+      cmsData,
+      adminCreds
+    };
+  }
+
+  function applyRemoteSnapshot(snapshot, sourceLabel) {
+    if (!snapshot || typeof snapshot !== "object") return false;
+    const remoteTime = snapshot.updatedAt ? Date.parse(snapshot.updatedAt) : 0;
+    let localTime = 0;
+    try {
+      const rawT = localStorage.getItem(LAST_SYNC_KEY);
+      if (rawT) localTime = Date.parse(rawT) || 0;
+    } catch (_) {}
+
+    if (localTime > 0 && remoteTime > 0 && remoteTime <= localTime) {
+      return false;
+    }
+
+    if (Array.isArray(snapshot.staffDirectory)) {
+      staffDirectory = snapshot.staffDirectory;
+      saveJson(STAFF_STORAGE_KEY, staffDirectory);
+    }
+
+    if (snapshot.cmsData && typeof snapshot.cmsData === "object") {
+      cmsData = {
+        departmentInfo: { ...defaultDeptInfo, ...(snapshot.cmsData.departmentInfo || {}) },
+        statsData: Array.isArray(snapshot.cmsData.statsData) && snapshot.cmsData.statsData.length ? snapshot.cmsData.statsData : clone(defaultStatsData),
+        policiesData: Array.isArray(snapshot.cmsData.policiesData) ? snapshot.cmsData.policiesData : clone(defaultPoliciesData),
+        programsData: Array.isArray(snapshot.cmsData.programsData) ? snapshot.cmsData.programsData : clone(defaultProgramsData),
+        coursesData: Array.isArray(snapshot.cmsData.coursesData) ? snapshot.cmsData.coursesData : clone(defaultCoursesData),
+        galleryData: Array.isArray(snapshot.cmsData.galleryData) ? snapshot.cmsData.galleryData : clone(defaultGalleryData)
+      };
+      saveJson(CMS_STORAGE_KEY, cmsData);
+    }
+
+    if (snapshot.adminCreds && snapshot.adminCreds.username && snapshot.adminCreds.passHash) {
+      adminCreds = snapshot.adminCreds;
+      saveJson(ADMIN_AUTH_KEY, adminCreds);
+    }
+
+    if (snapshot.updatedAt) {
+      try {
+        localStorage.setItem(LAST_SYNC_KEY, snapshot.updatedAt);
+      } catch (_) {}
+    }
+
+    syncModeLabel = sourceLabel || syncModeLabel;
+    updateSyncBadgeUI();
+    return true;
+  }
+
+  async function pullLatestPortalData(forceRemote = false) {
+    if (hasSupabaseConfig()) {
+      try {
+        const base = syncConfig.supabaseUrl.replace(/\/+$/, "");
+        const table = encodeURIComponent(syncConfig.supabaseTable || "portal_store");
+        const rowId = encodeURIComponent(syncConfig.supabaseRowId || "jkt_hbaling");
+        const res = await fetch(`${base}/rest/v1/${table}?id=eq.${rowId}&select=payload,updated_at`, {
+          headers: {
+            apikey: syncConfig.supabaseAnonKey,
+            Authorization: `Bearer ${syncConfig.supabaseAnonKey}`
+          }
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows[0] && rows[0].payload) {
+            if (forceRemote) {
+              try { localStorage.removeItem(LAST_SYNC_KEY); } catch (_) {}
+            }
+            const applied = applyRemoteSnapshot(
+              { ...rows[0].payload, updatedAt: rows[0].updated_at || rows[0].payload.updatedAt },
+              "Awan Supabase (Terselaras)"
+            );
+            if (applied) {
+              renderAll();
+              syncAdminUI();
+            }
+            return true;
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (window.location.protocol !== "file:") {
+      try {
+        const dbUrl = syncConfig.githubDbUrl || "data/portal-db.json";
+        const res = await fetch(`${dbUrl}?t=${Date.now()}`, { cache: "no-store" });
+        if (res.ok) {
+          const snapshot = await res.json();
+          if (forceRemote) {
+            try { localStorage.removeItem(LAST_SYNC_KEY); } catch (_) {}
+          }
+          const applied = applyRemoteSnapshot(snapshot, "GitHub JSON (Terselaras)");
+          if (applied) {
+            renderAll();
+            syncAdminUI();
+          }
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  async function pushPortalDataToCloud(silent = true) {
+    const snapshot = buildSnapshotPayload();
+    try {
+      localStorage.setItem(LAST_SYNC_KEY, snapshot.updatedAt);
+    } catch (_) {}
+
+    if (!hasSupabaseConfig()) return false;
+
+    try {
+      const base = syncConfig.supabaseUrl.replace(/\/+$/, "");
+      const table = encodeURIComponent(syncConfig.supabaseTable || "portal_store");
+      const rowId = syncConfig.supabaseRowId || "jkt_hbaling";
+      const res = await fetch(`${base}/rest/v1/${table}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: syncConfig.supabaseAnonKey,
+          Authorization: `Bearer ${syncConfig.supabaseAnonKey}`,
+          Prefer: "resolution=merge-duplicates"
+        },
+        body: JSON.stringify({
+          id: rowId,
+          payload: snapshot,
+          updated_at: snapshot.updatedAt
+        })
+      });
+      if (res.ok) {
+        syncModeLabel = "Awan Supabase (Terselaras)";
+        updateSyncBadgeUI();
+        if (!silent) showToast("Semua data & akaun berjaya diselaraskan ke Awan Supabase!");
+        return true;
+      }
+      if (!silent) showToast("Gagal menyambung ke jadual Supabase. Semak URL, Key & skrip SQL.");
+    } catch (_) {
+      if (!silent) showToast("Ralat rangkaian semasa menyelaraskan ke Awan Supabase.");
+    }
+    return false;
+  }
+
+  function saveStaffAndSync() {
+    saveJson(STAFF_STORAGE_KEY, staffDirectory);
+    pushPortalDataToCloud(true);
+  }
+
+  function saveCmsAndSync() {
+    saveJson(CMS_STORAGE_KEY, cmsData);
+    pushPortalDataToCloud(true);
+  }
+
+  function saveAdminCredsAndSync() {
+    saveJson(ADMIN_AUTH_KEY, adminCreds);
+    pushPortalDataToCloud(true);
+  }
 
   function setAdminSession(active) {
     isAdmin = Boolean(active);
@@ -274,18 +469,25 @@
     if (bar) bar.hidden = !isAdmin;
 
     const headerLabel = document.getElementById("adminHeaderBtnLabel");
-    if (headerLabel) headerLabel.textContent = isAdmin ? "Panel Admin" : "Admin";
+    if (headerLabel) headerLabel.textContent = isAdmin ? "Panel Admin" : "Daftar Masuk Admin";
 
     const headerBtn = document.getElementById("adminAuthHeaderBtn");
     if (headerBtn) {
       headerBtn.className = isAdmin ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm";
-      headerBtn.setAttribute("title", isAdmin ? "Buka Panel Kawalan Pentadbir" : "Log Masuk Pentadbir Laman Web");
+      headerBtn.setAttribute("title", isAdmin ? "Buka Panel Kawalan Pentadbir" : "Daftar Masuk Pentadbir Laman Web");
     }
 
     const mobileAdminBtn = document.getElementById("mobileAdminAuthBtn");
     if (mobileAdminBtn) {
-      mobileAdminBtn.textContent = isAdmin ? "Panel Admin (Aktif)" : "Log Masuk Admin";
+      mobileAdminBtn.textContent = isAdmin ? "Panel Admin (Aktif)" : "Daftar Masuk Admin";
     }
+
+    syncModeLabel = syncConfig.supabaseUrl && syncConfig.supabaseAnonKey
+      ? "Awan Supabase (Terselaras)"
+      : window.location.protocol !== "file:"
+        ? "GitHub JSON + Pelayar Setempat"
+        : "Pelayar Setempat";
+    updateSyncBadgeUI();
 
     const setSlot = (id, btnId, label) => {
       const slot = document.getElementById(id);
@@ -325,17 +527,17 @@
     openDetailModal(`
       <div class="modal-tabs" role="tablist" aria-label="Pilihan Tab Pendaftaran dan Pentadbir">
         <button type="button" class="modal-tab-btn ${activeTab === "register" ? "active" : ""}" data-modal-tab="register">
-          ${isEdit ? "Kemaskini Staf" : "Daftar Staf Baharu"}
+          ${isEdit ? "Kemaskini Staff" : "Daftar Masuk Staff"}
         </button>
         <button type="button" class="modal-tab-btn ${activeTab === "admin" ? "active" : ""}" data-modal-tab="admin">
-          ${isAdmin ? "Panel Pentadbir (Aktif)" : "Log Masuk Admin"}
+          ${isAdmin ? "Panel Pentadbir (Aktif)" : "Daftar Masuk Admin"}
         </button>
       </div>
 
-      <!-- TAB 1: Daftar Staf Baharu -->
+      <!-- TAB 1: Daftar Masuk Staff -->
       <div id="tabPaneRegister" ${activeTab === "register" ? "" : "hidden"}>
-        <span class="eyebrow" style="margin-bottom:6px;">${isEdit ? "KEMASKINI REKOD STAF" : "PENDAFTARAN STAF JABATAN"}</span>
-        <h2 style="font-size:1.38rem; margin-bottom:6px;">${isEdit ? "Kemaskini Profil Staf" : "Daftar Pengguna / Staf Jabatan"}</h2>
+        <span class="eyebrow" style="margin-bottom:6px;">${isEdit ? "KEMASKINI REKOD STAFF" : "PENDAFTARAN STAFF JABATAN"}</span>
+        <h2 style="font-size:1.38rem; margin-bottom:6px;">${isEdit ? "Kemaskini Profil Staff" : "Daftar Masuk Staff Jabatan"}</h2>
         <p style="color:var(--ink-secondary); font-size:0.86rem; margin-bottom:16px;">
           Isi maklumat staf Jabatan Kecemasan &amp; Trauma Hospital Baling. Rekod anda akan terus muncul dalam Direktori Staf dan Carta Organisasi.
         </p>
@@ -497,7 +699,7 @@
         showToast(`${name} berjaya didaftarkan ke portal jabatan!`);
       }
 
-      saveJson(STAFF_STORAGE_KEY, staffDirectory);
+      saveStaffAndSync();
       closeDetailModal();
       renderStatsAndOverview();
       renderStaffList();
@@ -511,7 +713,7 @@
     if (!isAdmin) {
       return `
         <span class="eyebrow" style="margin-bottom:6px;">AKSES PENTADBIR LAMAN WEB</span>
-        <h2 style="font-size:1.38rem; margin-bottom:6px;">Log Masuk Pentadbir</h2>
+        <h2 style="font-size:1.38rem; margin-bottom:6px;">Daftar Masuk Admin</h2>
         <p style="color:var(--ink-secondary); font-size:0.86rem; margin-bottom:16px;">
           Ruangan ini terhad kepada Pentadbir Portal Jabatan Kecemasan &amp; Trauma Hospital Baling untuk menyunting maklumat, polisi, program, kursus, galeri dan rekod staf.
         </p>
@@ -540,11 +742,11 @@
 
       <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:20px;">
         <button type="button" class="btn btn-outline btn-sm" id="admPanelSettings">Tetapan Umum &amp; Statistik</button>
+        <button type="button" class="btn btn-outline btn-sm" id="admPanelCloudSync">Sinkronisasi Awan &amp; GitHub</button>
         <button type="button" class="btn btn-outline btn-sm" id="admPanelAddPolicy">+ Tambah Polisi Baharu</button>
         <button type="button" class="btn btn-outline btn-sm" id="admPanelAddProgram">+ Tambah Program Baharu</button>
         <button type="button" class="btn btn-outline btn-sm" id="admPanelAddCourse">+ Tambah Kursus Baharu</button>
         <button type="button" class="btn btn-outline btn-sm" id="admPanelAddGallery">+ Tambah Album Galeri</button>
-        <button type="button" class="btn btn-outline btn-sm" id="admPanelExportJson">Muat Turun Sandaran (JSON)</button>
       </div>
 
       <form id="adminChangePassForm" style="background:var(--bg-soft); padding:16px; border-radius:16px; border:1px solid var(--border-light); margin-bottom:16px;">
@@ -572,12 +774,17 @@
   function bindAdminTabEvents() {
     const loginForm = document.getElementById("adminLoginForm");
     if (loginForm) {
-      loginForm.addEventListener("submit", (e) => {
+      loginForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const u = document.getElementById("admUser").value.trim();
+        const u = document.getElementById("admUser").value.trim().toLowerCase();
         const p = document.getElementById("admPass").value;
         const errEl = document.getElementById("adminLoginError");
-        if (u === adminCreds.username && simpleHash(p) === adminCreds.passHash) {
+
+        await pullLatestPortalData(false);
+
+        const expectedUser = (adminCreds.username || "admin").trim().toLowerCase();
+        const expectedHash = adminCreds.passHash || DEFAULT_ADMIN_PASS_HASH;
+        if (u === expectedUser && simpleHash(p) === expectedHash) {
           setAdminSession(true);
           closeDetailModal();
           showToast("Log masuk berjaya! Mod Pentadbir kini aktif untuk semua modul.");
@@ -594,6 +801,7 @@
     };
 
     bind("admPanelSettings", () => openPortalSettingsModal());
+    bind("admPanelCloudSync", () => openCloudSyncModal());
     bind("admPanelAddPolicy", () => openPolicyEditorModal());
     bind("admPanelAddProgram", () => openProgramEditorModal());
     bind("admPanelAddCourse", () => openCourseEditorModal());
@@ -602,22 +810,6 @@
       setAdminSession(false);
       closeDetailModal();
       showToast("Anda telah log keluar daripada Mod Pentadbir.");
-    });
-
-    bind("admPanelExportJson", () => {
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        staffDirectory,
-        cmsData
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "sandaran-portal-jkt-hbaling.json";
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast("Fail sandaran JSON portal berjaya dimuat turun.");
     });
 
     bind("admResetContentBtn", () => {
@@ -629,7 +821,7 @@
         coursesData: clone(defaultCoursesData),
         galleryData: clone(defaultGalleryData)
       };
-      saveJson(CMS_STORAGE_KEY, cmsData);
+      saveCmsAndSync();
       closeDetailModal();
       renderAll();
       showToast("Semua tetapan, polisi, program, kursus & galeri dikembalikan ke tetapan asal.");
@@ -643,11 +835,200 @@
           username: document.getElementById("newAdmUser").value.trim() || "admin",
           passHash: simpleHash(document.getElementById("newAdmPass").value)
         };
-        saveJson(ADMIN_AUTH_KEY, adminCreds);
+        saveAdminCredsAndSync();
         showToast("ID & kata laluan Admin berjaya dikemaskini!");
         document.getElementById("newAdmPass").value = "";
       });
     }
+  }
+
+  // ==========================================================================
+  // CLOUD & GITHUB SYNC MODAL (Supaya Data & Akaun Sentiasa Up-to-Date Di Mana-Mana)
+  // ==========================================================================
+  function openCloudSyncModal() {
+    if (!isAdmin) return openAuthRegisterModal("admin");
+
+    openDetailModal(`
+      <span class="eyebrow" style="margin-bottom:6px;">ADMIN • SINKRONISASI ANTARA PERANTI</span>
+      <h2 style="font-size:1.38rem; margin-bottom:6px;">Sinkronisasi Awan &amp; GitHub</h2>
+      <p style="color:var(--ink-secondary); font-size:0.86rem; margin-bottom:16px;">
+        Status semasa: <strong style="color:var(--teal-700);">${escapeHtml(syncModeLabel)}</strong>.
+        Pilih salah satu kaedah di bawah supaya semua pendaftaran staf, kata laluan admin dan suntingan sentiasa seragam di mana-mana peranti.
+      </p>
+
+      <form id="supabaseConfigForm" style="background:var(--bg-soft); padding:16px; border-radius:16px; border:1px solid var(--border-light); margin-bottom:16px;">
+        <strong style="font-size:0.9rem; display:block; margin-bottom:4px;">1. Sinkronisasi Masa Nyata (Supabase Cloud — Disyorkan)</strong>
+        <p style="font-size:0.78rem; color:var(--ink-muted); margin-bottom:10px;">
+          Setiap staf yang mendaftar dari telefon atau komputer lain terus tersimpan ke pangkalan data awan.
+        </p>
+        <div class="form-grid-2">
+          <div class="form-group" style="margin-bottom:10px;">
+            <label for="sbUrl">Supabase Project URL</label>
+            <input type="url" id="sbUrl" class="form-control" placeholder="https://xxxx.supabase.co" value="${escapeHtml(syncConfig.supabaseUrl || "")}" />
+          </div>
+          <div class="form-group" style="margin-bottom:10px;">
+            <label for="sbKey">Supabase Anon Public Key</label>
+            <input type="text" id="sbKey" class="form-control" placeholder="eyJhbGci..." value="${escapeHtml(syncConfig.supabaseAnonKey || "")}" />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary btn-sm">Simpan &amp; Selaraskan Sekarang</button>
+          <button type="button" class="btn btn-outline btn-sm" id="pullCloudNowBtn">Tarik Data Terkini</button>
+        </div>
+      </form>
+
+      <form id="githubPublishForm" style="background:#ffffff; padding:16px; border-radius:16px; border:1px solid var(--border-light); margin-bottom:16px;">
+        <strong style="font-size:0.9rem; display:block; margin-bottom:4px;">2. Terbitkan Terus ke Repository GitHub (<code>portal-db.json</code>)</strong>
+        <p style="font-size:0.78rem; color:var(--ink-muted); margin-bottom:10px;">
+          Menolak semua rekod staf, kata laluan admin dan suntingan anda terus ke fail <code>portal-db.json</code> di GitHub supaya laman GitHub Pages sentiasa terkini.
+        </p>
+        <div class="form-grid-2">
+          <div class="form-group" style="margin-bottom:10px;">
+            <label for="ghRepo">Repository (owner/nama-repo)</label>
+            <input type="text" id="ghRepo" class="form-control" placeholder="contoh: azman/portal-jkt" value="${escapeHtml(syncConfig.githubRepo || "")}" required />
+          </div>
+          <div class="form-group" style="margin-bottom:10px;">
+            <label for="ghBranch">Branch</label>
+            <input type="text" id="ghBranch" class="form-control" value="${escapeHtml(syncConfig.githubBranch || "main")}" required />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group" style="margin-bottom:10px;">
+            <label for="ghPath">Laluan Fail dalam Repo</label>
+            <input type="text" id="ghPath" class="form-control" value="${escapeHtml(syncConfig.githubDbPath || "data/portal-db.json")}" required />
+          </div>
+          <div class="form-group" style="margin-bottom:10px;">
+            <label for="ghToken">GitHub Personal Access Token (PAT)</label>
+            <input type="password" id="ghToken" class="form-control" placeholder="ghp_xxxxxxxxxxxx" value="${escapeHtml(syncConfig.githubToken || "")}" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm" id="ghPublishSubmitBtn">Terbitkan Data ke GitHub Sekarang</button>
+      </form>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="downloadPortalDbBtn">Muat Turun portal-db.json</button>
+          <label class="btn btn-outline btn-sm" style="margin:0; cursor:pointer;">
+            Import Fail JSON
+            <input type="file" id="importPortalDbInput" accept=".json,application/json" hidden />
+          </label>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="closeCloudSyncBtn">Tutup</button>
+      </div>
+    `);
+
+    document.getElementById("closeCloudSyncBtn").addEventListener("click", closeDetailModal);
+
+    document.getElementById("supabaseConfigForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      syncConfig.supabaseUrl = document.getElementById("sbUrl").value.trim();
+      syncConfig.supabaseAnonKey = document.getElementById("sbKey").value.trim();
+      saveJson(SYNC_CONFIG_KEY, syncConfig);
+      if (hasSupabaseConfig()) {
+        await pushPortalDataToCloud(false);
+        updateSyncBadgeUI();
+      } else {
+        syncModeLabel = window.location.protocol !== "file:" ? "GitHub JSON + Pelayar Setempat" : "Pelayar Setempat";
+        updateSyncBadgeUI();
+        showToast("Tetapan Supabase dikosongkan.");
+      }
+    });
+
+    document.getElementById("pullCloudNowBtn").addEventListener("click", async () => {
+      const ok = await pullLatestPortalData(true);
+      showToast(ok ? "Data terkini berjaya ditarik!" : "Tiada data jauh ditemui atau tetapan awan belum diisi.");
+    });
+
+    document.getElementById("githubPublishForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const repo = document.getElementById("ghRepo").value.trim();
+      const branch = document.getElementById("ghBranch").value.trim() || "main";
+      const filePath = document.getElementById("ghPath").value.trim().replace(/^\/+/, "");
+      const token = document.getElementById("ghToken").value.trim();
+
+      syncConfig.githubRepo = repo;
+      syncConfig.githubBranch = branch;
+      syncConfig.githubDbPath = filePath;
+      syncConfig.githubToken = token;
+      saveJson(SYNC_CONFIG_KEY, syncConfig);
+
+      const submitBtn = document.getElementById("ghPublishSubmitBtn");
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Sedang Menerbitkan...";
+
+      try {
+        const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath.split("/").map(encodeURIComponent).join("/")}`;
+        let existingSha = null;
+        const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json"
+          }
+        });
+        if (getRes.ok) {
+          const getData = await getRes.json();
+          existingSha = getData.sha;
+        }
+
+        const jsonContent = JSON.stringify(buildSnapshotPayload(), null, 2);
+        const encodedContent = btoa(unescape(encodeURIComponent(jsonContent)));
+        const putRes = await fetch(apiUrl, {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            message: "Kemaskini data portal & akaun Jabatan Kecemasan Hospital Baling",
+            content: encodedContent,
+            branch,
+            ...(existingSha ? { sha: existingSha } : {})
+          })
+        });
+
+        if (putRes.ok) {
+          showToast("Berjaya diterbitkan ke GitHub! Semua peranti akan menerima data terkini selepas GitHub Pages siap dibina.");
+        } else {
+          const errBody = await putRes.json().catch(() => ({}));
+          showToast(`Gagal menerbitkan ke GitHub: ${errBody.message || putRes.status}`);
+        }
+      } catch (_) {
+        showToast("Ralat sambungan ke GitHub API. Semak internet dan token anda.");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Terbitkan Data ke GitHub Sekarang";
+      }
+    });
+
+    document.getElementById("downloadPortalDbBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(buildSnapshotPayload(), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "portal-db.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Fail portal-db.json dimuat turun. Muat naik ke folder data/ di GitHub untuk sebar ke semua peranti.");
+    });
+
+    document.getElementById("importPortalDbInput").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          applyRemoteSnapshot({ ...parsed, updatedAt: new Date().toISOString() }, syncModeLabel);
+          renderAll();
+          closeDetailModal();
+          showToast("Fail sandaran JSON berjaya diimport!");
+        } catch (_) {
+          showToast("Format fail JSON tidak sah.");
+        }
+      };
+      reader.readAsText(file);
+    });
   }
 
   // ==========================================================================
@@ -745,7 +1126,7 @@
       };
       if (cmsData.statsData[1]) cmsData.statsData[1].value = document.getElementById("setStatPolisi").value.trim() || "8+";
       if (cmsData.statsData[3]) cmsData.statsData[3].value = document.getElementById("setStatKepuasan").value.trim() || "98%";
-      saveJson(CMS_STORAGE_KEY, cmsData);
+      saveCmsAndSync();
       closeDetailModal();
       renderAll();
       showToast("Tetapan portal berjaya disimpan!");
@@ -828,7 +1209,7 @@
       } else {
         cmsData.policiesData.unshift(payload);
       }
-      saveJson(CMS_STORAGE_KEY, cmsData);
+      saveCmsAndSync();
       closeDetailModal();
       renderPolicyFilters();
       renderPoliciesList();
@@ -937,7 +1318,7 @@
       } else {
         cmsData.programsData.unshift(payload);
       }
-      saveJson(CMS_STORAGE_KEY, cmsData);
+      saveCmsAndSync();
       closeDetailModal();
       renderProgramsList();
       renderStatsAndOverview();
@@ -1040,7 +1421,7 @@
       } else {
         cmsData.coursesData.unshift(payload);
       }
-      saveJson(CMS_STORAGE_KEY, cmsData);
+      saveCmsAndSync();
       closeDetailModal();
       renderCourseFilters();
       renderCoursesList();
@@ -1130,7 +1511,7 @@
       } else {
         cmsData.galleryData.unshift(payload);
       }
-      saveJson(CMS_STORAGE_KEY, cmsData);
+      saveCmsAndSync();
       closeDetailModal();
       renderGalleryFilters();
       renderGalleryGrid();
@@ -1225,7 +1606,7 @@
           <p style="max-width:480px; margin:0 auto 18px; font-size:0.9rem;">
             Semua akaun demo telah dipadamkan. Klik butang di bawah untuk membuka pop-up pendaftaran staf Jabatan Kecemasan &amp; Trauma Hospital Baling.
           </p>
-          <button type="button" class="btn btn-primary btn-sm" id="emptyRegisterStaffBtn">+ Daftar Staf Pertama</button>
+          <button type="button" class="btn btn-primary btn-sm" id="emptyRegisterStaffBtn">+ Daftar Masuk Staff</button>
         </div>`;
       document.getElementById("emptyRegisterStaffBtn").addEventListener("click", () => openAuthRegisterModal("register"));
       return;
@@ -1402,7 +1783,7 @@
     if (delBtn) {
       delBtn.addEventListener("click", () => {
         staffDirectory = staffDirectory.filter((item) => item.id !== s.id);
-        saveJson(STAFF_STORAGE_KEY, staffDirectory);
+        saveStaffAndSync();
         closeDetailModal();
         renderStatsAndOverview();
         renderStaffList();
@@ -1509,7 +1890,7 @@
     container.querySelectorAll("[data-del-policy]").forEach((btn) => {
       btn.addEventListener("click", () => {
         cmsData.policiesData = cmsData.policiesData.filter((p) => p.id !== btn.dataset.delPolicy);
-        saveJson(CMS_STORAGE_KEY, cmsData);
+        saveCmsAndSync();
         renderPolicyFilters();
         renderPoliciesList();
         renderStatsAndOverview();
@@ -1673,7 +2054,7 @@
     container.querySelectorAll("[data-del-program]").forEach((btn) => {
       btn.addEventListener("click", () => {
         cmsData.programsData = cmsData.programsData.filter((p) => p.id !== btn.dataset.delProgram);
-        saveJson(CMS_STORAGE_KEY, cmsData);
+        saveCmsAndSync();
         renderProgramsList();
         renderStatsAndOverview();
         showToast("Program telah dipadamkan.");
@@ -1844,7 +2225,7 @@
     container.querySelectorAll("[data-del-course]").forEach((btn) => {
       btn.addEventListener("click", () => {
         cmsData.coursesData = cmsData.coursesData.filter((c) => c.id !== btn.dataset.delCourse);
-        saveJson(CMS_STORAGE_KEY, cmsData);
+        saveCmsAndSync();
         renderCourseFilters();
         renderCoursesList();
         renderStatsAndOverview();
@@ -1985,7 +2366,7 @@
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         cmsData.galleryData = cmsData.galleryData.filter((g) => g.id !== btn.dataset.delGallery);
-        saveJson(CMS_STORAGE_KEY, cmsData);
+        saveCmsAndSync();
         renderGalleryFilters();
         renderGalleryGrid();
         renderStatsAndOverview();
@@ -2204,11 +2585,17 @@
   function initEventListeners() {
     // Delegated click handler so primary CTA/Admin buttons always respond reliably
     document.addEventListener("click", (e) => {
-      if (e.target.closest("#heroRegisterStaffBtn, #addStaffToolbarBtn, #addStaffOrgBtn")) {
+      if (e.target.closest("#heroRegisterStaffBtn, #staffAuthHeaderBtn, #addStaffToolbarBtn, #addStaffOrgBtn")) {
         openAuthRegisterModal("register");
         return;
       }
-      if (e.target.closest("#adminAuthHeaderBtn")) {
+      if (e.target.closest("#mobileStaffAuthBtn")) {
+        const drawer = document.getElementById("mobileNavDrawer");
+        if (drawer) drawer.classList.remove("open");
+        openAuthRegisterModal("register");
+        return;
+      }
+      if (e.target.closest("#adminAuthHeaderBtn, #heroAdminLoginBtn")) {
         openAuthRegisterModal("admin");
         return;
       }
@@ -2231,6 +2618,7 @@
         if (action === "course") openCourseEditorModal();
         if (action === "gallery") openGalleryEditorModal();
         if (action === "settings") openPortalSettingsModal();
+        if (action === "sync") openCloudSyncModal();
         if (action === "logout") {
           setAdminSession(false);
           showToast("Anda telah log keluar daripada Mod Pentadbir.");
@@ -2350,6 +2738,7 @@
   initEventListeners();
   syncAdminUI();
   renderAll();
+  pullLatestPortalData(false);
   if (new URLSearchParams(window.location.search).get("admin") === "1") {
     openAuthRegisterModal("admin");
   }

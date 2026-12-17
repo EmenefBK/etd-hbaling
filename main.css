@@ -201,11 +201,15 @@ img {
   box-shadow: 0 8px 30px -10px rgba(15, 31, 46, 0.08);
 }
 
+.site-header .container {
+  max-width: 1340px;
+}
+
 .navbar-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 14px;
   min-height: 78px;
 }
 
@@ -238,10 +242,11 @@ img {
 .brand-title {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1rem;
-  letter-spacing: 0.04em;
+  font-size: 0.94rem;
+  letter-spacing: 0.03em;
   color: var(--ink-primary);
   line-height: 1.15;
+  white-space: nowrap;
 }
 
 .brand-sub {
@@ -256,13 +261,13 @@ img {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
 }
 
 .nav-link {
   position: relative;
-  padding: 8px 13px;
-  font-size: 0.87rem;
+  padding: 7px 10px;
+  font-size: 0.84rem;
   font-weight: 500;
   color: var(--ink-secondary);
   border-radius: var(--radius-pill);
@@ -292,8 +297,14 @@ img {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-shrink: 0;
+}
+
+.header-actions .btn-sm {
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .header-phone {
@@ -1982,7 +1993,7 @@ body.admin-mode .quick-dock-wrap {
 /* ==========================================================================
    Responsive Breakpoints
    ========================================================================== */
-@media (max-width: 1060px) {
+@media (max-width: 1180px) {
   .nav-links,
   .header-phone {
     display: none;
