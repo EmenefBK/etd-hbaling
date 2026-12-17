@@ -53,21 +53,44 @@
   let staffDirectory = loadJson(STAFF_STORAGE_KEY, initialStaffDirectory);
   if (!Array.isArray(staffDirectory)) staffDirectory = [];
 
-  // Editable CMS content across the entire site
-  let cmsData = loadJson(CMS_STORAGE_KEY, {
+  // Editable CMS content across the entire site (defensive merge)
+  const defaultCms = {
     departmentInfo: defaultDeptInfo,
     statsData: defaultStatsData,
     policiesData: defaultPoliciesData,
     programsData: defaultProgramsData,
     coursesData: defaultCoursesData,
     galleryData: defaultGalleryData
-  });
+  };
+  const loadedCms = loadJson(CMS_STORAGE_KEY, defaultCms);
+  let cmsData = {
+    departmentInfo: { ...defaultDeptInfo, ...(loadedCms.departmentInfo || {}) },
+    statsData: Array.isArray(loadedCms.statsData) && loadedCms.statsData.length ? loadedCms.statsData : clone(defaultStatsData),
+    policiesData: Array.isArray(loadedCms.policiesData) ? loadedCms.policiesData : clone(defaultPoliciesData),
+    programsData: Array.isArray(loadedCms.programsData) ? loadedCms.programsData : clone(defaultProgramsData),
+    coursesData: Array.isArray(loadedCms.coursesData) ? loadedCms.coursesData : clone(defaultCoursesData),
+    galleryData: Array.isArray(loadedCms.galleryData) ? loadedCms.galleryData : clone(defaultGalleryData)
+  };
 
-  // Admin credentials & session
-  let adminCreds = loadJson(ADMIN_AUTH_KEY, {
-    username: "admin",
-    password: "jktbaling2026"
-  });
+  // Admin credentials & session (hashed default password so it is not exposed in UI)
+  function simpleHash(str) {
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) {
+      h = ((h << 5) + h) ^ str.charCodeAt(i);
+    }
+    return (h >>> 0).toString(16);
+  }
+
+  const DEFAULT_ADMIN_USERNAME = "admin";
+  const DEFAULT_ADMIN_PASS_HASH = simpleHash("jktbaling2026");
+
+  const storedCreds = loadJson(ADMIN_AUTH_KEY, null);
+  let adminCreds = storedCreds && storedCreds.username && storedCreds.passHash
+    ? storedCreds
+    : {
+        username: DEFAULT_ADMIN_USERNAME,
+        passHash: storedCreds && storedCreds.password ? simpleHash(storedCreds.password) : DEFAULT_ADMIN_PASS_HASH
+      };
 
   let isAdmin = false;
   try {
@@ -251,11 +274,12 @@
     if (bar) bar.hidden = !isAdmin;
 
     const headerLabel = document.getElementById("adminHeaderBtnLabel");
-    if (headerLabel) headerLabel.textContent = isAdmin ? "Panel Admin" : "Log Masuk Admin";
+    if (headerLabel) headerLabel.textContent = isAdmin ? "Panel Admin" : "Admin";
 
     const headerBtn = document.getElementById("adminAuthHeaderBtn");
     if (headerBtn) {
       headerBtn.className = isAdmin ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm";
+      headerBtn.setAttribute("title", isAdmin ? "Buka Panel Kawalan Pentadbir" : "Log Masuk Pentadbir Laman Web");
     }
 
     const mobileAdminBtn = document.getElementById("mobileAdminAuthBtn");
@@ -487,28 +511,22 @@
     if (!isAdmin) {
       return `
         <span class="eyebrow" style="margin-bottom:6px;">AKSES PENTADBIR LAMAN WEB</span>
-        <h2 style="font-size:1.38rem; margin-bottom:6px;">Log Masuk Admin</h2>
-        <p style="color:var(--ink-secondary); font-size:0.86rem; margin-bottom:14px;">
-          Log masuk sebagai Pentadbir untuk mengedit maklumat jabatan, staf, polisi, program, kursus, galeri dan carta organisasi.
+        <h2 style="font-size:1.38rem; margin-bottom:6px;">Log Masuk Pentadbir</h2>
+        <p style="color:var(--ink-secondary); font-size:0.86rem; margin-bottom:16px;">
+          Ruangan ini terhad kepada Pentadbir Portal Jabatan Kecemasan &amp; Trauma Hospital Baling untuk menyunting maklumat, polisi, program, kursus, galeri dan rekod staf.
         </p>
-
-        <div class="admin-cred-box">
-          <strong>Akaun Pentadbir Lalai:</strong><br/>
-          ID Pengguna: <code>admin</code> &nbsp;|&nbsp; Kata Laluan: <code>jktbaling2026</code>
-          <div style="font-size:0.76rem; color:var(--ink-muted); margin-top:4px;">Anda boleh menukar kata laluan selepas log masuk.</div>
-        </div>
 
         <form id="adminLoginForm">
           <div class="form-group">
             <label for="admUser">ID Pengguna Admin</label>
-            <input type="text" id="admUser" class="form-control" placeholder="Masukkan ID admin" required />
+            <input type="text" id="admUser" class="form-control" placeholder="Masukkan ID pentadbir" autocomplete="username" required />
           </div>
           <div class="form-group">
             <label for="admPass">Kata Laluan</label>
-            <input type="password" id="admPass" class="form-control" placeholder="Masukkan kata laluan" required />
+            <input type="password" id="admPass" class="form-control" placeholder="Masukkan kata laluan pentadbir" autocomplete="current-password" required />
           </div>
           <div id="adminLoginError" style="color:#be123c; font-size:0.82rem; font-weight:600; margin-bottom:12px;" hidden></div>
-          <button type="submit" class="btn btn-primary" style="width:100%;">Log Masuk Sebagai Admin</button>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Sahkan &amp; Buka Akses Admin</button>
         </form>
       `;
     }
@@ -559,12 +577,12 @@
         const u = document.getElementById("admUser").value.trim();
         const p = document.getElementById("admPass").value;
         const errEl = document.getElementById("adminLoginError");
-        if (u === adminCreds.username && p === adminCreds.password) {
+        if (u === adminCreds.username && simpleHash(p) === adminCreds.passHash) {
           setAdminSession(true);
           closeDetailModal();
           showToast("Log masuk berjaya! Mod Pentadbir kini aktif untuk semua modul.");
         } else {
-          errEl.textContent = "ID pengguna atau kata laluan tidak sah. Cuba lagi.";
+          errEl.textContent = "ID pengguna atau kata laluan tidak sah. Akses pentadbir ditolak.";
           errEl.hidden = false;
         }
       });
@@ -623,7 +641,7 @@
         e.preventDefault();
         adminCreds = {
           username: document.getElementById("newAdmUser").value.trim() || "admin",
-          password: document.getElementById("newAdmPass").value
+          passHash: simpleHash(document.getElementById("newAdmPass").value)
         };
         saveJson(ADMIN_AUTH_KEY, adminCreds);
         showToast("ID & kata laluan Admin berjaya dikemaskini!");
@@ -2184,20 +2202,29 @@
   // Event Bindings & Scroll Spy
   // ==========================================================================
   function initEventListeners() {
-    // Popup Tab Daftar & Log Masuk Admin triggers
-    document.getElementById("heroRegisterStaffBtn").addEventListener("click", () => openAuthRegisterModal("register"));
-    document.getElementById("addStaffToolbarBtn").addEventListener("click", () => openAuthRegisterModal("register"));
-    document.getElementById("addStaffOrgBtn").addEventListener("click", () => openAuthRegisterModal("register"));
-    document.getElementById("adminAuthHeaderBtn").addEventListener("click", () => openAuthRegisterModal("admin"));
-    document.getElementById("mobileAdminAuthBtn").addEventListener("click", () => {
-      document.getElementById("mobileNavDrawer").classList.remove("open");
-      openAuthRegisterModal("admin");
-    });
-
-    // Admin Top Control Bar Quick Actions
-    document.querySelectorAll("[data-admin-quick]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const action = btn.dataset.adminQuick;
+    // Delegated click handler so primary CTA/Admin buttons always respond reliably
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("#heroRegisterStaffBtn, #addStaffToolbarBtn, #addStaffOrgBtn")) {
+        openAuthRegisterModal("register");
+        return;
+      }
+      if (e.target.closest("#adminAuthHeaderBtn")) {
+        openAuthRegisterModal("admin");
+        return;
+      }
+      if (e.target.closest("#mobileAdminAuthBtn")) {
+        const drawer = document.getElementById("mobileNavDrawer");
+        if (drawer) drawer.classList.remove("open");
+        openAuthRegisterModal("admin");
+        return;
+      }
+      if (e.target.closest("#openPortalBtn, #openFeedbackCtaBtn")) {
+        openFeedbackModal();
+        return;
+      }
+      const quickBtn = e.target.closest("[data-admin-quick]");
+      if (quickBtn) {
+        const action = quickBtn.dataset.adminQuick;
         if (action === "staff") openAuthRegisterModal("register");
         if (action === "policy") openPolicyEditorModal();
         if (action === "program") openProgramEditorModal();
@@ -2208,7 +2235,15 @@
           setAdminSession(false);
           showToast("Anda telah log keluar daripada Mod Pentadbir.");
         }
-      });
+      }
+    });
+
+    // Keyboard shortcut Ctrl+Shift+A / Cmd+Shift+A to open Admin Login
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        openAuthRegisterModal("admin");
+      }
     });
 
     // Staff Search & View Toggle
@@ -2256,18 +2291,19 @@
       renderOrgChart();
     });
 
-    // Feedback CTA Buttons
-    document.getElementById("openPortalBtn").addEventListener("click", openFeedbackModal);
-    document.getElementById("openFeedbackCtaBtn").addEventListener("click", openFeedbackModal);
-
     // Mobile Menu Drawer
     const mobileDrawer = document.getElementById("mobileNavDrawer");
-    document.getElementById("mobileMenuBtn").addEventListener("click", () => {
-      mobileDrawer.classList.toggle("open");
-    });
+    const mobileMenuBtn = document.getElementById("mobileMenuBtn");
+    if (mobileMenuBtn && mobileDrawer) {
+      mobileMenuBtn.addEventListener("click", () => {
+        mobileDrawer.classList.toggle("open");
+      });
+    }
 
     document.querySelectorAll("[data-nav-mobile]").forEach((link) => {
-      link.addEventListener("click", () => mobileDrawer.classList.remove("open"));
+      link.addEventListener("click", () => {
+        if (mobileDrawer) mobileDrawer.classList.remove("open");
+      });
     });
 
     // Sticky Header Shadow & Scroll Spy
@@ -2310,8 +2346,11 @@
     renderOrgChart();
   }
 
-  // Bootstrap Application
+  // Bootstrap Application (bind listeners first so buttons always respond)
+  initEventListeners();
   syncAdminUI();
   renderAll();
-  initEventListeners();
+  if (new URLSearchParams(window.location.search).get("admin") === "1") {
+    openAuthRegisterModal("admin");
+  }
 })();
