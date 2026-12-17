@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-17T03:35:00.000Z",
+  "staffDirectory": [],
+  "cmsData": null,
+  "adminCreds": {
+    "username": "admin",
+    "passHash": "b952fcb9"
+  }
+}
