@@ -1,0 +1,1064 @@
+import {
+  statsData,
+  modulesSummary,
+  staffDirectory,
+  policiesData,
+  programsData,
+  coursesData,
+  galleryData,
+  orgStructure
+} from "../data/departmentData.js";
+
+// ============================================================================
+// Persistent State (localStorage)
+// ============================================================================
+const STORAGE_KEY = "portal_jdi_state_v1";
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return {
+    ackedPolicies: ["pol-01"],
+    rsvpPrograms: ["prog-01"],
+    enrolledCourses: ["kursus-02"]
+  };
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  } catch (_) {}
+}
+
+const appState = loadState();
+
+// UI Filter States
+const filters = {
+  staffUnit: "Semua",
+  staffQuery: "",
+  staffView: "grid",
+  policyCategory: "Semua",
+  policyQuery: "",
+  programStatus: "Semua",
+  courseCategory: "Semua",
+  galleryCategory: "Semua",
+  orgQuery: "",
+  orgShowMembers: true,
+  orgZoom: 1
+};
+
+let currentLightboxIndex = 0;
+let currentGalleryList = [...galleryData];
+
+// ============================================================================
+// SVG Icon Library
+// ============================================================================
+const icons = {
+  users: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+  shield: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+  rocket: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>`,
+  star: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  calendar: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
+  academic: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`,
+  camera: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`,
+  sitemap: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="9" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-3a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M12 12v5"/></svg>`,
+  chevronRight: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+  chevronLeft: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
+  clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+  pin: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
+  userCheck: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>`,
+  check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+};
+
+// ============================================================================
+// Toast & Modal Utilities
+// ============================================================================
+let toastTimer = null;
+function showToast(message) {
+  const toast = document.getElementById("toastNotice");
+  toast.innerHTML = `${icons.check} <span>${message}</span>`;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
+}
+
+const detailModal = document.getElementById("detailModal");
+const detailModalBody = document.getElementById("detailModalBody");
+const lightboxModal = document.getElementById("lightboxModal");
+const lightboxBody = document.getElementById("lightboxBody");
+
+function openDetailModal(html) {
+  detailModalBody.innerHTML = html;
+  detailModal.classList.add("open");
+  detailModal.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden";
+}
+
+function closeDetailModal() {
+  detailModal.classList.remove("open");
+  detailModal.setAttribute("aria-hidden", "true");
+  document.body.style.overflow = "";
+}
+
+function closeLightbox() {
+  lightboxModal.classList.remove("open");
+  lightboxModal.setAttribute("aria-hidden", "true");
+  document.body.style.overflow = "";
+}
+
+document.getElementById("closeDetailModal").addEventListener("click", closeDetailModal);
+document.getElementById("closeLightboxModal").addEventListener("click", closeLightbox);
+detailModal.addEventListener("click", (e) => {
+  if (e.target === detailModal) closeDetailModal();
+});
+lightboxModal.addEventListener("click", (e) => {
+  if (e.target === lightboxModal) closeLightbox();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeDetailModal();
+    closeLightbox();
+  } else if (lightboxModal.classList.contains("open")) {
+    if (e.key === "ArrowRight") navigateLightbox(1);
+    if (e.key === "ArrowLeft") navigateLightbox(-1);
+  }
+});
+
+// ============================================================================
+// Render Stats & 6-Card Overview Grid
+// ============================================================================
+function renderStatsAndOverview() {
+  const statsBar = document.getElementById("statsBar");
+  statsBar.innerHTML = statsData
+    .map(
+      (s) => `
+      <div class="stat-item">
+        <div class="stat-badge">${icons[s.icon] || icons.star}</div>
+        <div class="stat-info">
+          <strong>${s.value}</strong>
+          <span>${s.label}</span>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  const modulesGrid = document.getElementById("modulesGrid");
+  modulesGrid.innerHTML = modulesSummary
+    .map(
+      (m) => `
+      <a href="#${m.id}" class="module-card">
+        <div class="module-card-top">
+          <div class="module-icon-box ${m.colorClass}">
+            ${icons[m.icon]}
+          </div>
+          <div>
+            <h3>${m.title}</h3>
+            <p>${m.desc}</p>
+          </div>
+        </div>
+        <div class="module-card-footer">
+          <span class="module-meta">${m.meta}</span>
+          <span class="module-arrow">${icons.chevronRight}</span>
+        </div>
+      </a>`
+    )
+    .join("");
+}
+
+// ============================================================================
+// MODUL 1: Senarai Nama Staf
+// ============================================================================
+function renderStaffFilters() {
+  const units = ["Semua", ...new Set(staffDirectory.map((s) => s.unit))];
+  const container = document.getElementById("staffUnitFilters");
+  container.innerHTML = units
+    .map(
+      (u) => `
+      <button type="button" class="filter-pill ${filters.staffUnit === u ? "active" : ""}" data-unit="${u}">
+        ${u}
+      </button>`
+    )
+    .join("");
+
+  container.querySelectorAll(".filter-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filters.staffUnit = btn.dataset.unit;
+      renderStaffFilters();
+      renderStaffList();
+    });
+  });
+}
+
+function renderStaffList() {
+  const q = filters.staffQuery.trim().toLowerCase();
+  const list = staffDirectory.filter((s) => {
+    const matchUnit = filters.staffUnit === "Semua" || s.unit === filters.staffUnit;
+    const matchQuery =
+      !q ||
+      s.name.toLowerCase().includes(q) ||
+      s.role.toLowerCase().includes(q) ||
+      s.unit.toLowerCase().includes(q) ||
+      s.grade.toLowerCase().includes(q) ||
+      s.skills.some((sk) => sk.toLowerCase().includes(q));
+    return matchUnit && matchQuery;
+  });
+
+  const container = document.getElementById("staffContainer");
+  if (!list.length) {
+    container.innerHTML = `<div class="empty-state">Tiada rekod staf ditemui bagi carian "${filters.staffQuery}". Cuba kata kunci atau unit lain.</div>`;
+    return;
+  }
+
+  if (filters.staffView === "grid") {
+    container.innerHTML = `<div class="staff-grid">${list
+      .map(
+        (s) => `
+        <article class="staff-card" data-staff-id="${s.id}" tabindex="0">
+          <div class="staff-card-head">
+            <div class="avatar-circle" style="background:${s.color};">${s.initials}</div>
+            <span class="badge badge-${s.statusTone}">
+              <span class="badge-dot"></span>${s.status}
+            </span>
+          </div>
+          <h3 class="staff-name">${s.name}</h3>
+          <div class="staff-role">${s.role} (${s.grade})</div>
+          <div class="staff-unit">${s.unit}</div>
+          <div class="staff-tags">
+            ${s.skills.map((sk) => `<span class="tag-chip">${sk}</span>`).join("")}
+          </div>
+          <div class="staff-contact-row">
+            <span>Samb. <strong>${s.ext}</strong></span>
+            <span style="color:var(--teal-600); font-weight:600;">Lihat Profil &rarr;</span>
+          </div>
+        </article>`
+      )
+      .join("")}</div>`;
+  } else {
+    container.innerHTML = `
+      <div class="staff-table-wrap">
+        <table class="staff-table">
+          <thead>
+            <tr>
+              <th>Nama &amp; Emel</th>
+              <th>Jawatan &amp; Gred</th>
+              <th>Unit</th>
+              <th>Sambungan</th>
+              <th>Status</th>
+              <th>Tindakan</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list
+              .map(
+                (s) => `
+              <tr>
+                <td>
+                  <div style="display:flex; align-items:center; gap:12px;">
+                    <div class="avatar-circle" style="width:38px; height:38px; border-radius:11px; font-size:0.82rem; background:${s.color};">${s.initials}</div>
+                    <div>
+                      <strong style="display:block;">${s.name}</strong>
+                      <span style="font-size:0.78rem; color:var(--ink-muted);">${s.email}</span>
+                    </div>
+                  </div>
+                </td>
+                <td>${s.role} <span class="tag-chip">${s.grade}</span></td>
+                <td>${s.unit}</td>
+                <td>Ext. ${s.ext}</td>
+                <td><span class="badge badge-${s.statusTone}"><span class="badge-dot"></span>${s.status}</span></td>
+                <td><button type="button" class="btn btn-outline btn-sm" data-staff-id="${s.id}">Profil</button></td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  container.querySelectorAll("[data-staff-id]").forEach((el) => {
+    el.addEventListener("click", () => openStaffModal(el.dataset.staffId));
+  });
+}
+
+window.openStaffModal = function openStaffModal(staffId) {
+  const s = staffDirectory.find((item) => item.id === staffId);
+  if (!s) return;
+
+  openDetailModal(`
+    <div style="display:flex; align-items:center; gap:18px; margin-bottom:20px; flex-wrap:wrap;">
+      <div class="avatar-circle" style="width:72px; height:72px; font-size:1.5rem; border-radius:20px; background:${s.color};">${s.initials}</div>
+      <div>
+        <span class="badge badge-${s.statusTone}" style="margin-bottom:8px;"><span class="badge-dot"></span>${s.status}</span>
+        <h2 style="font-size:1.45rem; margin-bottom:4px;">${s.name}</h2>
+        <p style="color:var(--teal-600); font-weight:600; font-size:0.95rem;">${s.role} &bull; Gred ${s.grade}</p>
+      </div>
+    </div>
+
+    <p style="color:var(--ink-secondary); margin-bottom:20px; line-height:1.7;">${s.bio}</p>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:20px;">
+      <div style="background:var(--bg-soft); padding:14px; border-radius:14px; border:1px solid var(--border-light);">
+        <span style="font-size:0.74rem; color:var(--ink-muted); display:block;">Unit / Bahagian</span>
+        <strong style="font-size:0.9rem;">${s.unit}</strong>
+      </div>
+      <div style="background:var(--bg-soft); padding:14px; border-radius:14px; border:1px solid var(--border-light);">
+        <span style="font-size:0.74rem; color:var(--ink-muted); display:block;">Lokasi Pejabat</span>
+        <strong style="font-size:0.9rem;">${s.room}</strong>
+      </div>
+      <div style="background:var(--bg-soft); padding:14px; border-radius:14px; border:1px solid var(--border-light);">
+        <span style="font-size:0.74rem; color:var(--ink-muted); display:block;">Sambungan &amp; Waktu Konsultasi</span>
+        <strong style="font-size:0.9rem;">Ext. ${s.ext} &bull; ${s.officeHours}</strong>
+      </div>
+      <div style="background:var(--bg-soft); padding:14px; border-radius:14px; border:1px solid var(--border-light);">
+        <span style="font-size:0.74rem; color:var(--ink-muted); display:block;">Projek Semasa</span>
+        <strong style="font-size:0.9rem;">${s.currentProject}</strong>
+      </div>
+    </div>
+
+    <div style="margin-bottom:22px;">
+      <span style="font-size:0.8rem; font-weight:700; display:block; margin-bottom:8px;">Bidang Kepakaran</span>
+      <div class="staff-tags" style="margin:0;">
+        ${s.skills.map((sk) => `<span class="tag-chip">${sk}</span>`).join("")}
+      </div>
+    </div>
+
+    <div style="display:flex; flex-wrap:wrap; gap:12px;">
+      <button type="button" class="btn btn-primary btn-sm" id="copyStaffEmailBtn">Salin Emel (${s.email})</button>
+      <a href="mailto:${s.email}" class="btn btn-outline btn-sm">Hantar Emel Terus</a>
+    </div>
+  `);
+
+  document.getElementById("copyStaffEmailBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(s.email);
+      showToast(`Emel ${s.email} berjaya disalin.`);
+    } catch (_) {
+      showToast(`Emel: ${s.email}`);
+    }
+  });
+};
+
+// ============================================================================
+// MODUL 2: Polisi Jabatan
+// ============================================================================
+function updatePolicyProgressUI() {
+  const total = policiesData.length;
+  const acked = appState.ackedPolicies.filter((id) => policiesData.some((p) => p.id === id)).length;
+  const pct = Math.round((acked / total) * 100);
+  document.getElementById("policyAckSummary").textContent = `${acked} daripada ${total} polisi telah disahkan dibaca`;
+  document.getElementById("policyProgressBar").style.width = `${pct}%`;
+  document.getElementById("policyPercentText").textContent = `${pct}%`;
+  document.getElementById("heroReadProgressBadge").textContent = `${acked}/${total} Polisi Disahkan (${pct}%)`;
+}
+
+function renderPolicyFilters() {
+  const cats = ["Semua", ...new Set(policiesData.map((p) => p.category))];
+  const container = document.getElementById("policyCategoryFilters");
+  container.innerHTML = cats
+    .map(
+      (c) => `
+      <button type="button" class="filter-pill ${filters.policyCategory === c ? "active" : ""}" data-cat="${c}">
+        ${c}
+      </button>`
+    )
+    .join("");
+
+  container.querySelectorAll(".filter-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filters.policyCategory = btn.dataset.cat;
+      renderPolicyFilters();
+      renderPoliciesList();
+    });
+  });
+}
+
+function renderPoliciesList() {
+  updatePolicyProgressUI();
+  const q = filters.policyQuery.trim().toLowerCase();
+  const list = policiesData.filter((p) => {
+    const matchCat = filters.policyCategory === "Semua" || p.category === filters.policyCategory;
+    const matchQuery =
+      !q ||
+      p.title.toLowerCase().includes(q) ||
+      p.code.toLowerCase().includes(q) ||
+      p.summary.toLowerCase().includes(q);
+    return matchCat && matchQuery;
+  });
+
+  const container = document.getElementById("policiesContainer");
+  if (!list.length) {
+    container.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Tiada polisi ditemui untuk tapisan ini.</div>`;
+    return;
+  }
+
+  container.innerHTML = list
+    .map((p) => {
+      const isAcked = appState.ackedPolicies.includes(p.id);
+      return `
+      <article class="policy-card">
+        <div class="policy-card-meta">
+          <span class="policy-code">${p.code} &bull; ${p.version}</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${p.mandatory ? `<span class="badge badge-amber">Wajib Baca</span>` : `<span class="badge badge-teal">${p.category}</span>`}
+            ${isAcked ? `<span class="badge badge-green">${icons.check} Disahkan</span>` : ""}
+          </div>
+        </div>
+        <h3>${p.title}</h3>
+        <p>${p.summary}</p>
+        <div class="policy-footer">
+          <span>Kemaskini: ${p.updatedAt}</span>
+          <button type="button" class="btn btn-outline btn-sm" data-policy-id="${p.id}">Baca SOP Penuh &rarr;</button>
+        </div>
+      </article>`;
+    })
+    .join("");
+
+  container.querySelectorAll("[data-policy-id]").forEach((btn) => {
+    btn.addEventListener("click", () => openPolicyModal(btn.dataset.policyId));
+  });
+}
+
+function openPolicyModal(policyId) {
+  const p = policiesData.find((item) => item.id === policyId);
+  if (!p) return;
+  const isAcked = appState.ackedPolicies.includes(p.id);
+
+  openDetailModal(`
+    <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
+      <span class="policy-code">${p.code} &bull; ${p.version}</span>
+      <span class="badge badge-teal">${p.category}</span>
+      ${p.mandatory ? `<span class="badge badge-amber">Pematuhan Wajib</span>` : ""}
+    </div>
+    <h2 style="font-size:1.45rem; margin-bottom:8px;">${p.title}</h2>
+    <p style="font-size:0.84rem; color:var(--ink-muted); margin-bottom:18px;">
+      Pemilik Polisi: <strong>${p.owner}</strong> &bull; Tarikh Kemaskini: ${p.updatedAt}
+    </p>
+    <div style="background:var(--bg-soft); padding:16px; border-radius:16px; border:1px solid var(--border-light); margin-bottom:20px;">
+      <strong style="font-size:0.85rem; display:block; margin-bottom:4px; color:var(--teal-700);">Ringkasan Eksekutif</strong>
+      <p style="font-size:0.9rem; color:var(--ink-secondary);">${p.summary}</p>
+    </div>
+
+    <h4 style="font-size:0.95rem; margin-bottom:12px;">Fasal &amp; Ketetapan Utama:</h4>
+    <ol style="padding-left:20px; display:flex; flex-direction:column; gap:10px; margin-bottom:24px; color:var(--ink-secondary); font-size:0.9rem;">
+      ${p.clauses.map((c) => `<li>${c}</li>`).join("")}
+    </ol>
+
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding-top:16px; border-top:1px solid var(--border-light);">
+      <span style="font-size:0.82rem; color:var(--ink-muted);">
+        ${isAcked ? "Anda telah mengesahkan pemahaman dokumen ini." : "Klik butang untuk merekodkan pengesahan pembacaan."}
+      </span>
+      <button type="button" class="btn ${isAcked ? "btn-outline" : "btn-primary"} btn-sm" id="ackPolicyBtn">
+        ${isAcked ? "Batalkan Pengesahan" : "Sahkan Telah Baca Polisi"}
+      </button>
+    </div>
+  `);
+
+  document.getElementById("ackPolicyBtn").addEventListener("click", () => {
+    if (appState.ackedPolicies.includes(p.id)) {
+      appState.ackedPolicies = appState.ackedPolicies.filter((id) => id !== p.id);
+      showToast(`Pengesahan ${p.code} dibatalkan.`);
+    } else {
+      appState.ackedPolicies.push(p.id);
+      showToast(`Terima kasih! ${p.code} disahkan telah dibaca.`);
+    }
+    saveState();
+    renderPoliciesList();
+    openPolicyModal(p.id);
+  });
+}
+
+// ============================================================================
+// MODUL 3: Program Jabatan
+// ============================================================================
+function renderProgramFilters() {
+  const statuses = ["Semua", "Akan Datang", "Sedang Berlangsung", "Selesai"];
+  const container = document.getElementById("programStatusFilters");
+  container.innerHTML = statuses
+    .map(
+      (st) => `
+      <button type="button" class="filter-pill ${filters.programStatus === st ? "active" : ""}" data-status="${st}">
+        ${st}
+      </button>`
+    )
+    .join("");
+
+  container.querySelectorAll(".filter-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filters.programStatus = btn.dataset.status;
+      renderProgramFilters();
+      renderProgramsList();
+    });
+  });
+}
+
+function renderProgramsList() {
+  document.getElementById("programRsvpCount").textContent = `${appState.rsvpPrograms.length} Program Disertai`;
+  const list = programsData.filter((p) => filters.programStatus === "Semua" || p.status === filters.programStatus);
+  const container = document.getElementById("programsContainer");
+
+  container.innerHTML = list
+    .map((p) => {
+      const joined = appState.rsvpPrograms.includes(p.id);
+      return `
+      <article class="program-card">
+        <div class="program-banner">
+          <div class="date-pill">
+            <span class="day">${p.day}</span>
+            <span class="month">${p.month}</span>
+          </div>
+          <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+            <span class="badge badge-${p.statusTone}">${p.status}</span>
+            <span class="tag-chip">${p.category}</span>
+          </div>
+        </div>
+        <div class="program-body">
+          <h3>${p.title}</h3>
+          <p>${p.summary}</p>
+          <div class="program-details-list">
+            <div class="program-detail-row">${icons.clock} <span>${p.dateFull} &bull; ${p.time}</span></div>
+            <div class="program-detail-row">${icons.pin} <span>${p.location}</span></div>
+            <div class="program-detail-row">${icons.userCheck} <span>Penyelaras: ${p.lead}</span></div>
+          </div>
+          <div style="margin-top:auto; display:flex; gap:10px; align-items:center;">
+            <button type="button" class="btn ${joined ? "btn-outline" : "btn-primary"} btn-sm" style="flex:1;" data-program-rsvp="${p.id}">
+              ${p.status === "Selesai" ? "Lihat Laporan" : joined ? "Berdaftar (RSVP)" : "Sertai Program"}
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" data-program-detail="${p.id}">Atur Cara</button>
+          </div>
+        </div>
+      </article>`;
+    })
+    .join("");
+
+  container.querySelectorAll("[data-program-detail]").forEach((btn) => {
+    btn.addEventListener("click", () => openProgramModal(btn.dataset.programDetail));
+  });
+
+  container.querySelectorAll("[data-program-rsvp]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const prog = programsData.find((item) => item.id === btn.dataset.programRsvp);
+      if (prog.status === "Selesai") {
+        openProgramModal(prog.id);
+        return;
+      }
+      toggleProgramRsvp(prog.id);
+    });
+  });
+}
+
+function toggleProgramRsvp(programId) {
+  const prog = programsData.find((p) => p.id === programId);
+  if (!prog) return;
+  if (appState.rsvpPrograms.includes(programId)) {
+    appState.rsvpPrograms = appState.rsvpPrograms.filter((id) => id !== programId);
+    showToast(`Penyertaan untuk "${prog.title}" dibatalkan.`);
+  } else {
+    appState.rsvpPrograms.push(programId);
+    showToast(`Kehadiran RSVP anda untuk "${prog.title}" disahkan!`);
+  }
+  saveState();
+  renderProgramsList();
+}
+
+function openProgramModal(programId) {
+  const p = programsData.find((item) => item.id === programId);
+  if (!p) return;
+  const joined = appState.rsvpPrograms.includes(p.id);
+
+  openDetailModal(`
+    <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+      <span class="badge badge-${p.statusTone}">${p.status}</span>
+      <span class="badge badge-teal">${p.category}</span>
+      <span class="badge badge-purple">${p.quota}</span>
+    </div>
+    <h2 style="font-size:1.45rem; margin-bottom:10px;">${p.title}</h2>
+    <p style="color:var(--ink-secondary); margin-bottom:18px;">${p.summary}</p>
+
+    <div style="background:var(--bg-soft); padding:16px; border-radius:16px; border:1px solid var(--border-light); margin-bottom:20px; display:grid; gap:8px; font-size:0.88rem;">
+      <div><strong>Tarikh &amp; Masa:</strong> ${p.dateFull} (${p.time})</div>
+      <div><strong>Lokasi:</strong> ${p.location}</div>
+      <div><strong>Ketua Penyelaras:</strong> ${p.lead}</div>
+    </div>
+
+    <h4 style="font-size:0.95rem; margin-bottom:8px;">Objektif Program</h4>
+    <ul style="padding-left:18px; margin-bottom:18px; color:var(--ink-secondary); font-size:0.88rem; display:grid; gap:6px;">
+      ${p.objectives.map((o) => `<li>${o}</li>`).join("")}
+    </ul>
+
+    <h4 style="font-size:0.95rem; margin-bottom:8px;">Atur Cara Tentatif</h4>
+    <ul style="padding-left:18px; margin-bottom:24px; color:var(--ink-secondary); font-size:0.88rem; display:grid; gap:6px;">
+      ${p.agenda.map((a) => `<li>${a}</li>`).join("")}
+    </ul>
+
+    ${
+      p.status !== "Selesai"
+        ? `<button type="button" class="btn ${joined ? "btn-outline" : "btn-primary"} btn-sm" id="modalProgramRsvpBtn">
+            ${joined ? "Batalkan RSVP Kehadiran" : "Sahkan Kehadiran (RSVP)"}
+           </button>`
+        : `<span class="badge badge-blue">Program telah selesai dilaksanakan dengan jayanya.</span>`
+    }
+  `);
+
+  const modalBtn = document.getElementById("modalProgramRsvpBtn");
+  if (modalBtn) {
+    modalBtn.addEventListener("click", () => {
+      toggleProgramRsvp(p.id);
+      openProgramModal(p.id);
+    });
+  }
+}
+
+// ============================================================================
+// MODUL 4: Kursus di Jabatan
+// ============================================================================
+function renderCourseFilters() {
+  const cats = ["Semua", ...new Set(coursesData.map((c) => c.category))];
+  const container = document.getElementById("courseCategoryFilters");
+  container.innerHTML = cats
+    .map(
+      (c) => `
+      <button type="button" class="filter-pill ${filters.courseCategory === c ? "active" : ""}" data-cat="${c}">
+        ${c}
+      </button>`
+    )
+    .join("");
+
+  container.querySelectorAll(".filter-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filters.courseCategory = btn.dataset.cat;
+      renderCourseFilters();
+      renderCoursesList();
+    });
+  });
+}
+
+function renderCoursesList() {
+  const enrolledObjs = coursesData.filter((c) => appState.enrolledCourses.includes(c.id));
+  const totalCpd = enrolledObjs.reduce((sum, c) => sum + c.cpd, 0);
+  document.getElementById("myCoursesBadge").textContent = `${enrolledObjs.length} Kursus Berdaftar • ${totalCpd} Jam CPD`;
+
+  const list = coursesData.filter((c) => filters.courseCategory === "Semua" || c.category === filters.courseCategory);
+  const container = document.getElementById("coursesContainer");
+
+  container.innerHTML = list
+    .map((c) => {
+      const enrolled = appState.enrolledCourses.includes(c.id);
+      const effectiveSeatsLeft = enrolled ? Math.max(0, c.seatsLeft - 1) : c.seatsLeft;
+      const filledPct = Math.min(100, Math.round(((c.totalSeats - effectiveSeatsLeft) / c.totalSeats) * 100));
+
+      return `
+      <article class="course-card">
+        <div class="course-top">
+          <span class="badge badge-teal">${c.category}</span>
+          <span class="cpd-pill">${c.cpd} Jam CPD</span>
+        </div>
+        <h3>${c.title}</h3>
+        <p>${c.summary}</p>
+        <div class="program-details-list">
+          <div class="program-detail-row">${icons.clock} <span>${c.nextDate} &bull; ${c.mode}</span></div>
+          <div class="program-detail-row">${icons.userCheck} <span>Penceramah: ${c.instructor}</span></div>
+        </div>
+        <div class="seat-meter">
+          <div class="seat-labels">
+            <span>Tahap: ${c.level}</span>
+            <span>Baki ${effectiveSeatsLeft} / ${c.totalSeats} tempat</span>
+          </div>
+          <div class="seat-track"><div class="seat-fill" style="width:${filledPct}%"></div></div>
+        </div>
+        <div style="margin-top:auto; display:flex; gap:10px;">
+          <button type="button" class="btn ${enrolled ? "btn-outline" : "btn-primary"} btn-sm" style="flex:1;" data-course-enroll="${c.id}">
+            ${enrolled ? "Telah Didaftar" : "Daftar Kursus"}
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" data-course-detail="${c.id}">Silibus</button>
+        </div>
+      </article>`;
+    })
+    .join("");
+
+  container.querySelectorAll("[data-course-enroll]").forEach((btn) => {
+    btn.addEventListener("click", () => toggleCourseEnroll(btn.dataset.courseEnroll));
+  });
+
+  container.querySelectorAll("[data-course-detail]").forEach((btn) => {
+    btn.addEventListener("click", () => openCourseModal(btn.dataset.courseDetail));
+  });
+}
+
+function toggleCourseEnroll(courseId) {
+  const c = coursesData.find((item) => item.id === courseId);
+  if (!c) return;
+  if (appState.enrolledCourses.includes(courseId)) {
+    appState.enrolledCourses = appState.enrolledCourses.filter((id) => id !== courseId);
+    showToast(`Pendaftaran kursus "${c.title}" dibatalkan.`);
+  } else {
+    appState.enrolledCourses.push(courseId);
+    showToast(`Berjaya mendaftar "${c.title}" (+${c.cpd} Jam CPD)!`);
+  }
+  saveState();
+  renderCoursesList();
+}
+
+function openCourseModal(courseId) {
+  const c = coursesData.find((item) => item.id === courseId);
+  if (!c) return;
+  const enrolled = appState.enrolledCourses.includes(c.id);
+
+  openDetailModal(`
+    <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+      <span class="badge badge-teal">${c.category}</span>
+      <span class="cpd-pill">${c.cpd} Jam Kredit CPD</span>
+      <span class="badge badge-purple">${c.mode}</span>
+    </div>
+    <h2 style="font-size:1.45rem; margin-bottom:8px;">${c.title}</h2>
+    <p style="color:var(--ink-secondary); margin-bottom:18px;">${c.summary}</p>
+
+    <div style="background:var(--bg-soft); padding:16px; border-radius:16px; border:1px solid var(--border-light); margin-bottom:20px; display:grid; gap:8px; font-size:0.88rem;">
+      <div><strong>Tarikh Sesi Seterusnya:</strong> ${c.nextDate}</div>
+      <div><strong>Fasilitator / Penceramah:</strong> ${c.instructor}</div>
+      <div><strong>Tahap Kursus:</strong> ${c.level}</div>
+    </div>
+
+    <h4 style="font-size:0.95rem; margin-bottom:10px;">Silibus &amp; Modul Pembelajaran</h4>
+    <ul style="padding-left:18px; margin-bottom:24px; color:var(--ink-secondary); font-size:0.88rem; display:grid; gap:8px;">
+      ${c.modules.map((m) => `<li>${m}</li>`).join("")}
+    </ul>
+
+    <button type="button" class="btn ${enrolled ? "btn-outline" : "btn-primary"} btn-sm" id="modalCourseEnrollBtn">
+      ${enrolled ? "Batalkan Pendaftaran Kursus" : "Sahkan Pendaftaran Kursus"}
+    </button>
+  `);
+
+  document.getElementById("modalCourseEnrollBtn").addEventListener("click", () => {
+    toggleCourseEnroll(c.id);
+    openCourseModal(c.id);
+  });
+}
+
+// ============================================================================
+// MODUL 5: Gallery Jabatan + Lightbox
+// ============================================================================
+function renderGalleryFilters() {
+  const cats = ["Semua", ...new Set(galleryData.map((g) => g.category))];
+  const container = document.getElementById("galleryCategoryFilters");
+  container.innerHTML = cats
+    .map(
+      (c) => `
+      <button type="button" class="filter-pill ${filters.galleryCategory === c ? "active" : ""}" data-cat="${c}">
+        ${c}
+      </button>`
+    )
+    .join("");
+
+  container.querySelectorAll(".filter-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filters.galleryCategory = btn.dataset.cat;
+      renderGalleryFilters();
+      renderGalleryGrid();
+    });
+  });
+}
+
+function renderGalleryGrid() {
+  currentGalleryList = galleryData.filter(
+    (g) => filters.galleryCategory === "Semua" || g.category === filters.galleryCategory
+  );
+  document.getElementById("galleryCountLabel").textContent = `${currentGalleryList.length} Album Aktiviti`;
+
+  const container = document.getElementById("galleryContainer");
+  container.innerHTML = currentGalleryList
+    .map(
+      (g, idx) => `
+      <article class="gallery-item ${g.featured && filters.galleryCategory === "Semua" ? "featured" : ""}" data-gallery-idx="${idx}" tabindex="0">
+        <img src="${g.image}" alt="${g.title}" loading="lazy" />
+        <div class="gallery-overlay">
+          <span class="gallery-cat">${g.category}</span>
+          <h4>${g.title}</h4>
+          <span>${g.date} &bull; ${g.photoCount}</span>
+        </div>
+      </article>`
+    )
+    .join("");
+
+  container.querySelectorAll("[data-gallery-idx]").forEach((el) => {
+    el.addEventListener("click", () => openLightbox(Number(el.dataset.galleryIdx)));
+  });
+}
+
+function openLightbox(idx) {
+  currentLightboxIndex = idx;
+  renderLightboxContent();
+  lightboxModal.classList.add("open");
+  lightboxModal.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden";
+}
+
+function navigateLightbox(step) {
+  currentLightboxIndex = (currentLightboxIndex + step + currentGalleryList.length) % currentGalleryList.length;
+  renderLightboxContent();
+}
+
+function renderLightboxContent() {
+  const item = currentGalleryList[currentLightboxIndex];
+  if (!item) return;
+
+  lightboxBody.innerHTML = `
+    <div class="lightbox-img-wrap">
+      <img src="${item.image}" alt="${item.title}" />
+      <button type="button" class="lightbox-nav prev" id="lbPrev" aria-label="Gambar Sebelumnya">${icons.chevronLeft}</button>
+      <button type="button" class="lightbox-nav next" id="lbNext" aria-label="Gambar Seterusnya">${icons.chevronRight}</button>
+    </div>
+    <div style="padding-top:16px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+        <span class="gallery-cat" style="margin:0;">${item.category}</span>
+        <span style="font-size:0.8rem; color:#9ec5ce;">${item.date} &bull; Jurufoto: ${item.photographer} &bull; ${item.photoCount}</span>
+      </div>
+      <h3 style="font-size:1.25rem; margin-bottom:6px; color:#ffffff;">${item.title}</h3>
+      <p style="font-size:0.9rem; color:#cbe3e8;">${item.caption}</p>
+    </div>
+  `;
+
+  document.getElementById("lbPrev").addEventListener("click", () => navigateLightbox(-1));
+  document.getElementById("lbNext").addEventListener("click", () => navigateLightbox(1));
+}
+
+// ============================================================================
+// MODUL 6: Carta Organisasi Interaktif
+// ============================================================================
+function getStaff(id) {
+  return staffDirectory.find((s) => s.id === id);
+}
+
+function isHighlighted(staff) {
+  const q = filters.orgQuery.trim().toLowerCase();
+  if (!q || !staff) return false;
+  return (
+    staff.name.toLowerCase().includes(q) ||
+    staff.role.toLowerCase().includes(q) ||
+    staff.unit.toLowerCase().includes(q)
+  );
+}
+
+function renderOrgChart() {
+  const director = getStaff(orgStructure.directorId);
+  const deputies = orgStructure.deputies.map(getStaff).filter(Boolean);
+  const container = document.getElementById("orgTreeContainer");
+  container.style.transform = `scale(${filters.orgZoom})`;
+
+  container.innerHTML = `
+    <!-- Peringkat 1: Pengarah -->
+    <div class="org-level">
+      <div class="org-node director ${isHighlighted(director) ? "highlighted" : ""}" data-org-staff="${director.id}">
+        <div class="org-node-avatar">${director.initials}</div>
+        <h4>${director.name}</h4>
+        <div class="org-role">${director.role}</div>
+        <span class="org-unit-tag">${director.grade} &bull; Ketua Jabatan</span>
+      </div>
+    </div>
+
+    <div class="org-connector-v"></div>
+
+    <!-- Peringkat 2: Timbalan Pengarah -->
+    <div class="org-level">
+      ${deputies
+        .map(
+          (d) => `
+        <div class="org-node deputy ${isHighlighted(d) ? "highlighted" : ""}" data-org-staff="${d.id}">
+          <div class="org-node-avatar" style="background:${d.color};">${d.initials}</div>
+          <h4>${d.name}</h4>
+          <div class="org-role">${d.role}</div>
+          <span class="org-unit-tag">${d.grade}</span>
+        </div>`
+        )
+        .join("")}
+    </div>
+
+    <div class="org-connector-v"></div>
+
+    <!-- Peringkat 3 & 4: Ketua Unit & Ahli -->
+    <div class="org-branch-bar">
+      ${orgStructure.units
+        .map((u) => {
+          const head = getStaff(u.headId);
+          const members = u.memberIds.map(getStaff).filter(Boolean);
+          return `
+          <div class="org-unit-col">
+            <div class="org-node ${isHighlighted(head) ? "highlighted" : ""}" data-org-staff="${head.id}">
+              <div class="org-node-avatar" style="background:${head.color};">${head.initials}</div>
+              <h4>${head.name}</h4>
+              <div class="org-role">${head.role}</div>
+              <span class="org-unit-tag">${u.name}</span>
+            </div>
+            ${
+              filters.orgShowMembers
+                ? `<div class="org-submembers">
+                    ${members
+                      .map(
+                        (m) => `
+                      <div class="org-mini-node ${isHighlighted(m) ? "highlighted" : ""}" data-org-staff="${m.id}">
+                        <div class="org-mini-avatar" style="background:${m.color};">${m.initials}</div>
+                        <div class="org-mini-info">
+                          <strong>${m.name}</strong>
+                          <span>${m.role} (${m.grade})</span>
+                        </div>
+                      </div>`
+                      )
+                      .join("")}
+                  </div>`
+                : ""
+            }
+          </div>`;
+        })
+        .join("")}
+    </div>
+  `;
+
+  container.querySelectorAll("[data-org-staff]").forEach((el) => {
+    el.addEventListener("click", () => openStaffModal(el.dataset.orgStaff));
+  });
+}
+
+// ============================================================================
+// Feedback / Meja Bantuan Modal
+// ============================================================================
+function openFeedbackModal() {
+  openDetailModal(`
+    <span class="eyebrow" style="margin-bottom:8px;">SALURAN TERUS WARGA JABATAN</span>
+    <h2 style="font-size:1.5rem; margin-bottom:8px;">Meja Bantuan &amp; Cadangan Staf</h2>
+    <p style="color:var(--ink-secondary); font-size:0.9rem; margin-bottom:20px;">
+      Hantar pertanyaan polisi, permohonan sokongan ICT, atau cadangan program baharu terus kepada pentadbir jabatan.
+    </p>
+    <form id="feedbackForm">
+      <div class="form-group">
+        <label for="fbName">Nama Penuh Staf</label>
+        <input type="text" id="fbName" class="form-control" placeholder="Contoh: Cik Dayang Nurul Ain" required />
+      </div>
+      <div class="form-group">
+        <label for="fbTopic">Kategori Urusan</label>
+        <select id="fbTopic" class="form-control">
+          <option>Pertanyaan Polisi &amp; Sumber Manusia</option>
+          <option>Sokongan ICT &amp; Akses Sistem</option>
+          <option>Cadangan Kursus / Program Jabatan</option>
+          <option>Kemaskini Direktori / Carta Organisasi</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="fbMessage">Mesej / Butiran Terperinci</label>
+        <textarea id="fbMessage" rows="4" class="form-control" placeholder="Nyatakan butiran pertanyaan atau cadangan anda..." required></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Hantar Mesej ke Portal Jabatan</button>
+    </form>
+  `);
+
+  document.getElementById("feedbackForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const sender = document.getElementById("fbName").value.trim();
+    closeDetailModal();
+    showToast(`Terima kasih ${sender}! Mesej anda telah direkodkan kepada pentadbir.`);
+  });
+}
+
+// ============================================================================
+// Event Bindings & Scroll Spy
+// ============================================================================
+function initEventListeners() {
+  // Staff Search & View Toggle
+  document.getElementById("staffSearchInput").addEventListener("input", (e) => {
+    filters.staffQuery = e.target.value;
+    renderStaffList();
+  });
+
+  document.querySelectorAll("[data-staff-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filters.staffView = btn.dataset.staffView;
+      document.querySelectorAll("[data-staff-view]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderStaffList();
+    });
+  });
+
+  // Policy Search
+  document.getElementById("policySearchInput").addEventListener("input", (e) => {
+    filters.policyQuery = e.target.value;
+    renderPoliciesList();
+  });
+
+  // Org Chart Controls
+  document.getElementById("orgSearchInput").addEventListener("input", (e) => {
+    filters.orgQuery = e.target.value;
+    renderOrgChart();
+  });
+
+  document.getElementById("toggleUnitsBtn").addEventListener("click", (e) => {
+    filters.orgShowMembers = !filters.orgShowMembers;
+    e.target.textContent = filters.orgShowMembers ? "Sembunyikan Ahli Unit" : "Papar Semua Ahli Unit";
+    renderOrgChart();
+  });
+
+  document.getElementById("zoomInBtn").addEventListener("click", () => {
+    filters.orgZoom = Math.min(1.15, Number((filters.orgZoom + 0.1).toFixed(2)));
+    document.getElementById("zoomLevelText").textContent = `${Math.round(filters.orgZoom * 100)}%`;
+    renderOrgChart();
+  });
+
+  document.getElementById("zoomOutBtn").addEventListener("click", () => {
+    filters.orgZoom = Math.max(0.75, Number((filters.orgZoom - 0.1).toFixed(2)));
+    document.getElementById("zoomLevelText").textContent = `${Math.round(filters.orgZoom * 100)}%`;
+    renderOrgChart();
+  });
+
+  // Feedback CTA Buttons
+  document.getElementById("openPortalBtn").addEventListener("click", openFeedbackModal);
+  document.getElementById("openFeedbackCtaBtn").addEventListener("click", openFeedbackModal);
+
+  // Mobile Menu Drawer
+  const mobileDrawer = document.getElementById("mobileNavDrawer");
+  document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+    mobileDrawer.classList.toggle("open");
+  });
+
+  document.querySelectorAll("[data-nav-mobile]").forEach((link) => {
+    link.addEventListener("click", () => mobileDrawer.classList.remove("open"));
+  });
+
+  // Sticky Header Shadow & Scroll Spy
+  const header = document.getElementById("siteHeader");
+  const sections = ["utama", "direktori-staf", "polisi-jabatan", "program-jabatan", "kursus-jabatan", "galeri-jabatan", "carta-organisasi"];
+
+  window.addEventListener("scroll", () => {
+    header.classList.toggle("scrolled", window.scrollY > 18);
+
+    let currentId = "utama";
+    for (const id of sections) {
+      const el = document.getElementById(id);
+      if (el && el.getBoundingClientRect().top <= 160) {
+        currentId = id;
+      }
+    }
+
+    document.querySelectorAll("[data-nav]").forEach((a) => {
+      a.classList.toggle("active", a.dataset.nav === currentId);
+    });
+    document.querySelectorAll("[data-dock]").forEach((a) => {
+      a.classList.toggle("active", a.dataset.dock === currentId);
+    });
+  });
+}
+
+// ============================================================================
+// Bootstrap Application
+// ============================================================================
+renderStatsAndOverview();
+renderStaffFilters();
+renderStaffList();
+renderPolicyFilters();
+renderPoliciesList();
+renderProgramFilters();
+renderProgramsList();
+renderCourseFilters();
+renderCoursesList();
+renderGalleryFilters();
+renderGalleryGrid();
+renderOrgChart();
+initEventListeners();
