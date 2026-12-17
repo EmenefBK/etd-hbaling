@@ -2585,7 +2585,7 @@
   function initEventListeners() {
     // Delegated click handler so primary CTA/Admin buttons always respond reliably
     document.addEventListener("click", (e) => {
-      if (e.target.closest("#heroRegisterStaffBtn, #staffAuthHeaderBtn, #addStaffToolbarBtn, #addStaffOrgBtn")) {
+      if (e.target.closest("#staffAuthHeaderBtn, #addStaffToolbarBtn, #addStaffOrgBtn")) {
         openAuthRegisterModal("register");
         return;
       }
@@ -2595,7 +2595,7 @@
         openAuthRegisterModal("register");
         return;
       }
-      if (e.target.closest("#adminAuthHeaderBtn, #heroAdminLoginBtn")) {
+      if (e.target.closest("#adminAuthHeaderBtn")) {
         openAuthRegisterModal("admin");
         return;
       }
