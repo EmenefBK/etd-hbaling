@@ -4,6 +4,18 @@
 // ============================================================================
 
 window.PORTAL_DATA = {
+  // Tetapan Sinkronisasi Awan (Isi supabaseUrl & supabaseAnonKey untuk sinkronisasi masa nyata semua peranti)
+  cloudSync: {
+    supabaseUrl: "",
+    supabaseAnonKey: "",
+    supabaseTable: "portal_store",
+    supabaseRowId: "jkt_hbaling",
+    githubDbUrl: "data/portal-db.json",
+    githubRepo: "",
+    githubBranch: "main",
+    githubDbPath: "data/portal-db.json"
+  },
+
   departmentInfo: {
     shortCode: "JKT",
     name: "JABATAN KECEMASAN & TRAUMA",
