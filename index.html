@@ -18,10 +18,10 @@
     <div class="container">
       <div class="navbar-inner">
         <a href="#utama" class="brand" aria-label="Portal Rasmi Jabatan Kecemasan & Trauma Hospital Baling">
-          <div class="brand-mark">JK</div>
+          <div class="brand-mark" id="brandMarkEl">JK</div>
           <div class="brand-text">
-            <span class="brand-title">JABATAN KECEMASAN &amp; TRAUMA</span>
-            <span class="brand-sub">HOSPITAL BALING</span>
+            <span class="brand-title" id="brandTitleEl">JABATAN KECEMASAN &amp; TRAUMA</span>
+            <span class="brand-sub" id="brandSubEl">HOSPITAL BALING</span>
           </div>
         </a>
 
@@ -36,10 +36,10 @@
         </nav>
 
         <div class="header-actions">
-          <div class="header-phone">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-            <span>+604-470 1333</span>
-          </div>
+          <button class="btn btn-outline btn-sm" id="adminAuthHeaderBtn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span id="adminHeaderBtnLabel">Admin</span>
+          </button>
           <button class="btn btn-primary btn-sm" id="openPortalBtn" type="button">
             Meja Bantuan
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
@@ -59,6 +59,27 @@
       <a href="#kursus-jabatan" class="nav-link" data-nav-mobile>Kursus di Jabatan</a>
       <a href="#galeri-jabatan" class="nav-link" data-nav-mobile>Gallery Jabatan</a>
       <a href="#carta-organisasi" class="nav-link" data-nav-mobile>Carta Organisasi</a>
+      <button type="button" class="btn btn-outline btn-sm" id="mobileAdminAuthBtn" style="margin-top:6px;">Log Masuk Admin</button>
+    </div>
+
+    <!-- Admin Control Bar (Visible Only When Admin Logged In) -->
+    <div class="admin-bar" id="adminControlBar" hidden>
+      <div class="container admin-bar-inner">
+        <div class="admin-bar-status">
+          <span class="admin-live-dot"></span>
+          <strong>Mod Pentadbir Aktif</strong>
+          <span class="admin-bar-hint">Anda boleh tambah, sunting &amp; padam semua modul laman web</span>
+        </div>
+        <div class="admin-bar-actions">
+          <button type="button" class="admin-chip-btn" data-admin-quick="staff">+ Staf</button>
+          <button type="button" class="admin-chip-btn" data-admin-quick="policy">+ Polisi</button>
+          <button type="button" class="admin-chip-btn" data-admin-quick="program">+ Program</button>
+          <button type="button" class="admin-chip-btn" data-admin-quick="course">+ Kursus</button>
+          <button type="button" class="admin-chip-btn" data-admin-quick="gallery">+ Galeri</button>
+          <button type="button" class="admin-chip-btn accent" data-admin-quick="settings">Tetapan Portal</button>
+          <button type="button" class="admin-chip-btn danger" data-admin-quick="logout">Log Keluar</button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -70,19 +91,19 @@
       <div class="container">
         <div class="hero-grid">
           <div class="hero-copy">
-            <div class="eyebrow hero-eyebrow">
+            <div class="eyebrow hero-eyebrow" id="heroEyebrowEl">
               <span>IDEA</span>
               <span aria-hidden="true">&rarr;</span>
               <span>STRATEGI</span>
               <span aria-hidden="true">&rarr;</span>
               <span>KECEMERLANGAN</span>
             </div>
-            <h1 class="hero-title">
+            <h1 class="hero-title" id="heroTitleEl">
               Visi Anda
               <span>Portal Jabatan Kita</span>
             </h1>
-            <p class="hero-desc">
-              Hab bersepadu warga <strong>Jabatan Kecemasan &amp; Trauma Hospital Baling</strong> untuk melihat direktori staf, menyemak polisi &amp; SOP, mendaftar kursus serta mengikuti program dan galeri jabatan dalam satu paparan moden dan ceria.
+            <p class="hero-desc" id="heroDescEl">
+              Hab bersepadu warga <strong>Jabatan Kecemasan &amp; Trauma Hospital Baling</strong> untuk mendaftar staf, menyemak polisi &amp; SOP, mendaftar kursus serta mengikuti program dan galeri jabatan dalam satu paparan moden dan ceria.
             </p>
             <div class="hero-cta-group">
               <button type="button" class="btn btn-primary" id="heroRegisterStaffBtn">
@@ -233,6 +254,7 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
               <input type="text" class="search-input" id="policySearchInput" placeholder="Cari kod atau tajuk polisi..." />
             </div>
+            <span id="policyAdminActionSlot"></span>
           </div>
         </div>
 
@@ -255,6 +277,7 @@
           <div class="filter-pills" id="programStatusFilters"></div>
           <div class="toolbar-right">
             <span class="badge badge-teal" id="programRsvpCount">0 Program Disertai</span>
+            <span id="programAdminActionSlot"></span>
           </div>
         </div>
 
@@ -277,6 +300,7 @@
           <div class="filter-pills" id="courseCategoryFilters"></div>
           <div class="toolbar-right">
             <span class="badge badge-green" id="myCoursesBadge">0 Kursus Berdaftar • 0 Jam CPD</span>
+            <span id="courseAdminActionSlot"></span>
           </div>
         </div>
 
@@ -299,6 +323,7 @@
           <div class="filter-pills" id="galleryCategoryFilters"></div>
           <div class="toolbar-right">
             <span style="font-size:0.84rem; color:var(--ink-muted);" id="galleryCountLabel">8 Album Aktiviti</span>
+            <span id="galleryAdminActionSlot"></span>
           </div>
         </div>
 
@@ -355,7 +380,7 @@
             </p>
             <button type="button" class="btn btn-outline" id="openFeedbackCtaBtn">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-              kecemasan.hbaling@moh.gov.my
+              <span id="ctaEmailText">kecemasan.hbaling@moh.gov.my</span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>
           </div>
@@ -372,31 +397,31 @@
       <div class="footer-top">
         <div class="footer-info-item">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-          <span>Jalan Hospital, 09100 Baling, Kedah</span>
+          <span id="footerAddressEl">Jalan Hospital, 09100 Baling, Kedah</span>
         </div>
         <div class="footer-info-item">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          <span>+604-470 1333 (Samb. 4501)</span>
+          <span id="footerPhoneEl">+604-470 1333 (Samb. 4501)</span>
         </div>
         <div class="footer-info-item">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-          <span>kecemasan.hbaling@moh.gov.my</span>
+          <span id="footerEmailEl">kecemasan.hbaling@moh.gov.my</span>
         </div>
         <div class="footer-info-item">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          <span>www.hbaling-etd.gov.my</span>
+          <span id="footerWebEl">www.hbaling-etd.gov.my</span>
         </div>
       </div>
 
       <div class="footer-bottom">
-        <span><strong style="color:#ffffff;">Jabatan Kecemasan &amp; Trauma Hospital Baling</strong> &nbsp;|&nbsp; Pantas. Tepat. Penyayang.</span>
+        <span id="footerTaglineEl"><strong style="color:#ffffff;">Jabatan Kecemasan &amp; Trauma Hospital Baling</strong> &nbsp;|&nbsp; Pantas. Tepat. Penyayang.</span>
         <span>&copy; 2026 Portal Rasmi Warga Jabatan. Hak Cipta Terpelihara.</span>
       </div>
     </div>
   </footer>
 
   <!-- ===================================================================
-       Universal Detail Modal & Gallery Lightbox
+       Universal Detail Modal (Pop-up Tab Daftar / Login Admin / Editor)
        =================================================================== -->
   <div class="modal-backdrop" id="detailModal" role="dialog" aria-modal="true" aria-hidden="true">
     <div class="modal-dialog" id="detailModalDialog">
@@ -418,6 +443,7 @@
 
   <div class="toast" id="toastNotice" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js"></script>
+  <script src="data/departmentData.js"></script>
+  <script src="scripts/app.js"></script>
 </body>
 </html>
